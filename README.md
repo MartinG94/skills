@@ -379,9 +379,23 @@ un handoff explícito y no improvisar instrucciones ausentes.
 ## 🛠️ Guía de Integración y Uso
 
 ### 1. Uso en Google Antigravity
-Si estás utilizando Antigravity, este repositorio puede vincularse directamente como workspace de skills o copiarse en la ruta de configuración del agente:
-- **Global:** `~/.gemini/antigravity/skills/`
-- **Por proyecto:** Copiar o clonar las carpetas de las skills dentro de `.agent/skills/` o `.gemini/skills/` en la raíz de tu proyecto.
+Para evitar saturar el presupuesto de contexto global cargando las 57 skills a la vez, este repositorio incluye el catálogo declarativo [`plugins-manifest.json`](plugins-manifest.json) y el sincronizador idempotente [`scripts/sync-agy-plugins.ps1`](scripts/sync-agy-plugins.ps1), que agrupa las skills por dominio en **5 plugins nativos** (`disabled: true` por defecto para activarlos bajo demanda desde Settings → Plugins) más un **núcleo de 19 skills globales** mediante NTFS Junctions, sin mover carpetas del repositorio:
+
+```powershell
+# Previsualizar cambios sin tocar el disco
+powershell -NoLogo -ExecutionPolicy Bypass -File "C:\git\skills\scripts\sync-agy-plugins.ps1" -DryRun
+
+# Aplicar sincronización (también en otra PC tras git pull)
+powershell -NoLogo -ExecutionPolicy Bypass -File "C:\git\skills\scripts\sync-agy-plugins.ps1"
+
+# Verificar integridad de junctions, manifests y ausencia de drift
+powershell -NoLogo -ExecutionPolicy Bypass -File "C:\git\skills\scripts\sync-agy-plugins.ps1" -VerifyOnly
+
+# Revertir al enlace global único original (skills.json.bak + junction global)
+powershell -NoLogo -ExecutionPolicy Bypass -File "C:\git\skills\scripts\sync-agy-plugins.ps1" -Rollback
+```
+
+- **Por proyecto (alternativa manual):** Copiar las carpetas necesarias dentro de `.agents/skills/` o referenciarlas en `.agents/plugins.json` en la raíz del proyecto.
 
 ### 2. Uso en Claude Code, Cursor y Windsurf
 - **Claude Code:** Coloca las skills deseadas dentro del directorio `.claude/skills/` o referencia el archivo `SKILL.md` dentro de tu archivo `CLAUDE.md`.

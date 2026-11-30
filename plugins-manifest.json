@@ -1,0 +1,128 @@
+{
+  "schemaVersion": 1,
+  "coreSkills": [
+    "backlog",
+    "story",
+    "pair",
+    "feature-plan",
+    "feature-delivery",
+    "product-workplan",
+    "superpowers",
+    "ponytail",
+    "understandAnything",
+    "graphify",
+    "archify",
+    "diagramStudio",
+    "humanizer",
+    "caveman",
+    "ultracave",
+    "aiJobSearch",
+    "pnlOratoria",
+    "notebooklm",
+    "notebooklmSourceNaming"
+  ],
+  "excludedSkills": [
+    "mermaidDiagramGen",
+    "drawioStudio"
+  ],
+  "plugins": [
+    {
+      "name": "analisis-de-sistemas",
+      "displayName": "Análisis de Sistemas (ASI)",
+      "version": "1.0.0",
+      "description": "Skills de Análisis de Sistemas de Información: clasificación, relevamiento de requisitos, BPMN, casos de uso, modelo de dominio, CRUD y EPC.",
+      "author": {
+        "name": "Diego"
+      },
+      "disabled": true,
+      "skills": [
+        "systemClassifier",
+        "requirementsExtractor",
+        "bpmnExtractor",
+        "useCaseExtractor",
+        "domainModelGen",
+        "crudValidator",
+        "epcFlowGen"
+      ]
+    },
+    {
+      "name": "gestion-mejora-procesos",
+      "displayName": "Gestión y Mejora de Procesos (GMP)",
+      "version": "1.0.0",
+      "description": "Suite completa de Gestión y Mejora de Procesos (GMP / ciclo PDCA): cadena de valor virtual, mapa de procesos, SDLI, SIPOC, auditoría GUI_U2, stakeholders, FODA, CAME, EERR, BPMN, KPIs y planificación.",
+      "author": {
+        "name": "Diego"
+      },
+      "disabled": true,
+      "skills": [
+        "processWorkbench",
+        "organizationAnalysis",
+        "processMap",
+        "organizationalMotivations",
+        "sipocBuilder",
+        "processAuditor",
+        "stakeholderMatrix",
+        "fodaProcess",
+        "cameStrategizer",
+        "valueActionsBuilder",
+        "kpiDesigner",
+        "processImprovementPlanner",
+        "bpmnExtractor"
+      ]
+    },
+    {
+      "name": "diseno-de-sistemas",
+      "displayName": "Diseño de Sistemas (DSI)",
+      "version": "1.0.0",
+      "description": "Skills de Diseño de Sistemas de Información: escenarios de calidad, descomposición de microservicios, secuencias GRASP, DCD, patrones GoF, mapeo objeto-relacional, consistencia UML y EPC.",
+      "author": {
+        "name": "Diego"
+      },
+      "disabled": true,
+      "skills": [
+        "qualityScenarioSpecifier",
+        "microserviceDecomposer",
+        "graspSequenceRealizer",
+        "domainDesign",
+        "gofAdviser",
+        "relationalObjectMap",
+        "umlConsistency",
+        "epcFlowGen"
+      ]
+    },
+    {
+      "name": "backend-datos-ia",
+      "displayName": "Backend, Datos e IA",
+      "version": "1.0.0",
+      "description": "Skills de construcción backend, persistencia y IA estructurada: diseño de APIs HTTP/REST, ORM, testing backend, Supabase, Postgres y TypeSafe AI.",
+      "author": {
+        "name": "Diego"
+      },
+      "disabled": true,
+      "skills": [
+        "apiDesign",
+        "ormMaster",
+        "backendTesting",
+        "supabase",
+        "supabasePostgresBestPractices",
+        "typesafeAi"
+      ]
+    },
+    {
+      "name": "ux-ui-frontend",
+      "displayName": "UX/UI y Frontend",
+      "version": "1.0.0",
+      "description": "Skills de diseño UX/UI, auditoría visual anti-slop y rendimiento web Core Web Vitals.",
+      "author": {
+        "name": "Diego"
+      },
+      "disabled": true,
+      "skills": [
+        "designUxUi",
+        "uiUxProMax",
+        "impeccable",
+        "addyOsmaniSkills"
+      ]
+    }
+  ]
+}
