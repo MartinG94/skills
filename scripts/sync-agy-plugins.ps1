@@ -5,10 +5,10 @@
 
 .DESCRIPTION
     Lee plugins-manifest.json y materializa de forma idempotente:
-      - ~/.gemini/config/skills.json (con entries: [])
-      - ~/.gemini/config/skills/<coreSkill> (NTFS Junctions solo para las skills globales)
+      - ~/.gemini/config/skills.json (apuntando a C:/git/skills con include_only para las coreSkills)
+      - Limpieza de junctions legacy gestionadas en ~/.gemini/config/skills/ (preservando entradas ajenas como twg*)
       - ~/.gemini/config/plugins/<plugin>/plugin.json (disabled: true por defecto)
-      - ~/.gemini/config/plugins/<plugin>/skills/<skill> (NTFS Junctions)
+      - ~/.gemini/config/plugins/<plugin>/skills/<skill> (copias reales sincronizadas con robocopy /MIR)
     No modifica config.json ni mueve archivos en C:\git\skills.
 
 .EXAMPLE
@@ -127,7 +127,45 @@ function Sync-Junction {
     return "created"
 }
 
-function Reconcile-JunctionDirectory {
+function Test-IsUnderRoot {
+    param(
+        [Parameter(Mandatory = $true)][string]$CandidatePath,
+        [Parameter(Mandatory = $true)][string]$RootPath
+    )
+    $candNorm = Get-NormalizedPath -Path $CandidatePath
+    $rootNorm = Get-NormalizedPath -Path $RootPath
+    return ($candNorm -eq $rootNorm) -or $candNorm.StartsWith($rootNorm + "\")
+}
+
+function Remove-ManagedJunctions {
+    param(
+        [Parameter(Mandatory = $true)][string]$DirPath,
+        [Parameter(Mandatory = $true)][string]$ManagedRoot
+    )
+    if (-not (Test-Path -LiteralPath $DirPath)) { return 0 }
+
+    if (Test-IsReparsePoint -Path $DirPath) {
+        $targetNorm = Get-JunctionTargetNormalized -Path $DirPath
+        if ($null -ne $targetNorm -and (Test-IsUnderRoot -CandidatePath $targetNorm -RootPath $ManagedRoot)) {
+            Remove-JunctionSafe -Path $DirPath
+            return 1
+        }
+        return 0
+    }
+
+    $removed = 0
+    foreach ($entry in (Get-ChildItem -LiteralPath $DirPath -Force)) {
+        if (-not ($entry.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) { continue }
+        $targetNorm = Get-JunctionTargetNormalized -Path $entry.FullName
+        if ($null -ne $targetNorm -and (Test-IsUnderRoot -CandidatePath $targetNorm -RootPath $ManagedRoot)) {
+            Remove-JunctionSafe -Path $entry.FullName
+            $removed++
+        }
+    }
+    return $removed
+}
+
+function Reconcile-CopiedSkillsDirectory {
     param(
         [Parameter(Mandatory = $true)][string]$DirPath,
         [Parameter(Mandatory = $true)][string[]]$DesiredSkills,
@@ -139,16 +177,20 @@ function Reconcile-JunctionDirectory {
     foreach ($s in $DesiredSkills) { [void]$desiredSet.Add($s) }
 
     $removed = 0
-    $created = 0
+    $synced = 0
     $kept = 0
 
     if ((Test-Path -LiteralPath $DirPath) -and -not ($DryRun -and (Test-IsReparsePoint -Path $DirPath))) {
         foreach ($entry in (Get-ChildItem -LiteralPath $DirPath -Force)) {
-            if (-not ($entry.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) {
-                throw "SEGURIDAD: '$($entry.FullName)' no es un junction. Abortando para proteger datos del usuario."
-            }
-            if (-not $desiredSet.Contains($entry.Name)) {
+            if ($entry.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
                 Remove-JunctionSafe -Path $entry.FullName
+                $removed++
+            } elseif (-not $desiredSet.Contains($entry.Name)) {
+                if ($DryRun) {
+                    Write-Host "[DRY-RUN] Eliminaria directorio/archivo obsoleto: $($entry.FullName)" -ForegroundColor Yellow
+                } else {
+                    Remove-Item -LiteralPath $entry.FullName -Recurse -Force
+                }
                 $removed++
             }
         }
@@ -157,16 +199,25 @@ function Reconcile-JunctionDirectory {
     foreach ($skillName in $DesiredSkills) {
         $dst = Join-Path $DirPath $skillName
         $src = Join-Path $RootSkillsPath $skillName
-        if ($DryRun -and (Test-IsReparsePoint -Path $DirPath)) {
-            Write-Host "[DRY-RUN] Crearia junction: $dst -> $src" -ForegroundColor Green
-            $res = "created"
+        if ($DryRun) {
+            if ((Test-Path -LiteralPath $dst) -and -not (Test-IsReparsePoint -Path $dst)) {
+                Write-Host "[DRY-RUN] Sincronizaria copia (robocopy /MIR): $src -> $dst" -ForegroundColor Cyan
+            } else {
+                Write-Host "[DRY-RUN] Crearia copia (robocopy /MIR): $src -> $dst" -ForegroundColor Green
+            }
+            $synced++
         } else {
-            $res = Sync-Junction -LinkPath $dst -TargetPath $src
+            Ensure-Directory -Path $dst
+            & robocopy.exe $src $dst /MIR /XD .git __pycache__ .pytest_cache /NFL /NDL /NJH /NJS /NP /R:2 /W:1 | Out-Null
+            $rc = $LASTEXITCODE
+            if ($rc -ge 8) {
+                throw "Error en robocopy (exit code $rc) sincronizando '$src' -> '$dst'"
+            }
+            if ($rc -eq 0) { $kept++ } else { $synced++ }
         }
-        if ($res -eq "created") { $created++ } else { $kept++ }
     }
 
-    return @{ Created = $created; Kept = $kept; Removed = $removed }
+    return @{ Synced = $synced; Kept = $kept; Removed = $removed }
 }
 
 # --- Carga y validacion del manifiesto ---
@@ -238,7 +289,13 @@ if ($Rollback) {
             $pSkillsDir = Join-Path $pDir "skills"
             if (Test-Path -LiteralPath $pSkillsDir) {
                 foreach ($entry in (Get-ChildItem -LiteralPath $pSkillsDir -Force)) {
-                    Remove-JunctionSafe -Path $entry.FullName
+                    if ($entry.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
+                        Remove-JunctionSafe -Path $entry.FullName
+                    } elseif ($DryRun) {
+                        Write-Host "[DRY-RUN] Eliminaria copia de skill: $($entry.FullName)" -ForegroundColor Yellow
+                    } else {
+                        Remove-Item -LiteralPath $entry.FullName -Recurse -Force
+                    }
                 }
                 if (-not $DryRun) { Remove-Item -LiteralPath $pSkillsDir -Force }
             }
@@ -256,17 +313,8 @@ if ($Rollback) {
         if (Test-IsReparsePoint -Path $globalSkillsPath) {
             Remove-JunctionSafe -Path $globalSkillsPath
         } else {
-            foreach ($entry in (Get-ChildItem -LiteralPath $globalSkillsPath -Force)) {
-                Remove-JunctionSafe -Path $entry.FullName
-            }
-            if (-not $DryRun) { Remove-Item -LiteralPath $globalSkillsPath -Force }
+            [void](Remove-ManagedJunctions -DirPath $globalSkillsPath -ManagedRoot $SkillsRoot)
         }
-    }
-
-    if (-not $DryRun) {
-        New-Item -ItemType Junction -Path $globalSkillsPath -Target $SkillsRoot | Out-Null
-    } else {
-        Write-Host "[DRY-RUN] Recrearia junction original: $globalSkillsPath -> $SkillsRoot" -ForegroundColor Cyan
     }
 
     if (Test-Path -LiteralPath $skillsJsonBakPath) {
@@ -288,28 +336,18 @@ if ($VerifyOnly) {
         $errors += "Drift detectado ($($driftSkills.Count)): $($driftSkills -join ', ')"
     }
 
-    if (-not (Test-Path -LiteralPath $globalSkillsPath)) {
-        $errors += "Falta directorio global: $globalSkillsPath"
-    } elseif (Test-IsReparsePoint -Path $globalSkillsPath) {
-        $errors += "$globalSkillsPath sigue siendo un ReparsePoint/Junction en lugar de carpeta real."
-    } else {
-        $actualEntries = @(Get-ChildItem -LiteralPath $globalSkillsPath -Force)
-        if ($actualEntries.Count -ne $coreSkills.Count) {
-            $errors += "Se esperaban $($coreSkills.Count) junctions en $globalSkillsPath, encontrados: $($actualEntries.Count)"
-        }
-        foreach ($s in $coreSkills) {
-            $jp = Join-Path $globalSkillsPath $s
-            if (-not (Test-Path -LiteralPath $jp)) {
-                $errors += "Falta junction core: $jp"
-            } elseif (-not (Test-IsReparsePoint -Path $jp)) {
-                $errors += "No es junction: $jp"
-            } else {
-                $targetNorm = Get-JunctionTargetNormalized -Path $jp
-                $expectedNorm = Get-NormalizedPath -Path (Join-Path $SkillsRoot $s)
-                if ($targetNorm -ne $expectedNorm) {
-                    $errors += "Target incorrecto en ${jp}: '$targetNorm' != '$expectedNorm'"
-                } elseif (-not (Test-Path -LiteralPath (Join-Path $jp "SKILL.md"))) {
-                    $errors += "SKILL.md no accesible a traves de junction: $jp"
+    if (Test-Path -LiteralPath $globalSkillsPath) {
+        if (Test-IsReparsePoint -Path $globalSkillsPath) {
+            $tNorm = Get-JunctionTargetNormalized -Path $globalSkillsPath
+            if ($null -ne $tNorm -and (Test-IsUnderRoot -CandidatePath $tNorm -RootPath $SkillsRoot)) {
+                $errors += "$globalSkillsPath sigue siendo una junction hacia $SkillsRoot"
+            }
+        } else {
+            foreach ($entry in (Get-ChildItem -LiteralPath $globalSkillsPath -Force)) {
+                if (-not ($entry.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) { continue }
+                $tNorm = Get-JunctionTargetNormalized -Path $entry.FullName
+                if ($null -ne $tNorm -and (Test-IsUnderRoot -CandidatePath $tNorm -RootPath $SkillsRoot)) {
+                    $errors += "Queda junction legacy gestionada en ${globalSkillsPath}: $($entry.Name) -> $tNorm"
                 }
             }
         }
@@ -320,8 +358,23 @@ if ($VerifyOnly) {
     } else {
         try {
             $sj = Get-Content -LiteralPath $skillsJsonPath -Raw -Encoding UTF8 | ConvertFrom-Json
-            if ($null -eq $sj.entries -or @($sj.entries).Count -ne 0) {
-                $errors += "$skillsJsonPath debe tener entries: []"
+            $entries = @($sj.entries)
+            if ($entries.Count -ne 1) {
+                $errors += "$skillsJsonPath debe tener exactamente 1 entry (encontradas: $($entries.Count))"
+            } else {
+                $entryPathNorm = Get-NormalizedPath -Path $entries[0].path
+                $expectedRootNorm = Get-NormalizedPath -Path $SkillsRoot
+                if ($entryPathNorm -ne $expectedRootNorm) {
+                    $errors += "$skillsJsonPath entry.path '$entryPathNorm' != '$expectedRootNorm'"
+                }
+                $actualInclude = @($entries[0].include_only)
+                $expectedSet = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+                foreach ($s in $coreSkills) { [void]$expectedSet.Add($s) }
+                $actualSet = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+                foreach ($s in $actualInclude) { [void]$actualSet.Add($s) }
+                if ($actualInclude.Count -ne $coreSkills.Count -or -not $expectedSet.SetEquals($actualSet)) {
+                    $errors += "$skillsJsonPath include_only no coincide con coreSkills ($($actualInclude.Count) vs $($coreSkills.Count))"
+                }
             }
         } catch {
             $errors += "$skillsJsonPath no es JSON valido: $_"
@@ -351,21 +404,23 @@ if ($VerifyOnly) {
             $pDesired = @($p.skills)
             $pActual = @(Get-ChildItem -LiteralPath $pSkillsDir -Force)
             if ($pActual.Count -ne $pDesired.Count) {
-                $errors += "Plugin $($p.name): esperadas $($pDesired.Count) junctions, encontradas $($pActual.Count)"
+                $errors += "Plugin $($p.name): esperadas $($pDesired.Count) skills, encontradas $($pActual.Count)"
             }
             foreach ($s in $pDesired) {
-                $jp = Join-Path $pSkillsDir $s
-                if (-not (Test-Path -LiteralPath $jp)) {
-                    $errors += "Plugin $($p.name): falta junction $s"
-                } elseif (-not (Test-IsReparsePoint -Path $jp)) {
-                    $errors += "Plugin $($p.name): $s no es junction"
+                $sp = Join-Path $pSkillsDir $s
+                $srcSkillMd = Join-Path (Join-Path $SkillsRoot $s) "SKILL.md"
+                $dstSkillMd = Join-Path $sp "SKILL.md"
+                if (-not (Test-Path -LiteralPath $sp)) {
+                    $errors += "Plugin $($p.name): falta copia de skill $s"
+                } elseif (Test-IsReparsePoint -Path $sp) {
+                    $errors += "Plugin $($p.name): $s sigue siendo junction (debe ser directorio real)"
+                } elseif (-not (Test-Path -LiteralPath $dstSkillMd)) {
+                    $errors += "Plugin $($p.name): falta SKILL.md en $sp"
                 } else {
-                    $targetNorm = Get-JunctionTargetNormalized -Path $jp
-                    $expectedNorm = Get-NormalizedPath -Path (Join-Path $SkillsRoot $s)
-                    if ($targetNorm -ne $expectedNorm) {
-                        $errors += "Plugin $($p.name) junction ${s}: '$targetNorm' != '$expectedNorm'"
-                    } elseif (-not (Test-Path -LiteralPath (Join-Path $jp "SKILL.md"))) {
-                        $errors += "Plugin $($p.name): SKILL.md no accesible via $jp"
+                    $srcHash = (Get-FileHash -LiteralPath $srcSkillMd -Algorithm SHA256).Hash
+                    $dstHash = (Get-FileHash -LiteralPath $dstSkillMd -Algorithm SHA256).Hash
+                    if ($srcHash -ne $dstHash) {
+                        $errors += "Plugin $($p.name): SKILL.md desincronizado en $s"
                     }
                 }
             }
@@ -378,10 +433,10 @@ if ($VerifyOnly) {
         exit 1
     }
 
-    $totalPluginJunctions = ($plugins | ForEach-Object { @($_.skills).Count } | Measure-Object -Sum).Sum
+    $totalPluginSkills = ($plugins | ForEach-Object { @($_.skills).Count } | Measure-Object -Sum).Sum
     Write-Host "=== VERIFICACION EXITOSA ===" -ForegroundColor Green
-    Write-Host "Plugins verificados: $($plugins.Count) ($totalPluginJunctions junctions)"
-    Write-Host "Skills core globales verificadas: $($coreSkills.Count) junctions"
+    Write-Host "Plugins verificados: $($plugins.Count) ($totalPluginSkills copias reales sincronizadas)"
+    Write-Host "Skills core globales (skills.json include_only): $($coreSkills.Count)"
     Write-Host "Skills excluidas (alias legacy): $($excludedSkills.Count)"
     Write-Host "Drift: 0"
     exit 0
@@ -391,7 +446,7 @@ if ($VerifyOnly) {
 Ensure-Directory -Path $AgyConfigRoot
 Ensure-Directory -Path $pluginsRootPath
 
-# 1. Backup y actualizacion de skills.json
+# 1. Backup y actualizacion de skills.json con include_only para coreSkills
 if ((Test-Path -LiteralPath $skillsJsonPath) -and -not (Test-Path -LiteralPath $skillsJsonBakPath)) {
     if ($DryRun) {
         Write-Host "[DRY-RUN] Crearia backup: $skillsJsonBakPath" -ForegroundColor Cyan
@@ -399,21 +454,21 @@ if ((Test-Path -LiteralPath $skillsJsonPath) -and -not (Test-Path -LiteralPath $
         Copy-Item -LiteralPath $skillsJsonPath -Destination $skillsJsonBakPath -Force
     }
 }
-Write-JsonNoBom -Path $skillsJsonPath -Object @{ entries = @() }
-
-# 2. Migrar ~/.gemini/config/skills de junction global a carpeta con 19 junctions core
-if (Test-Path -LiteralPath $globalSkillsPath) {
-    if (Test-IsReparsePoint -Path $globalSkillsPath) {
-        Remove-JunctionSafe -Path $globalSkillsPath
-        Ensure-Directory -Path $globalSkillsPath
-    }
-} else {
-    Ensure-Directory -Path $globalSkillsPath
+$skillsRootSlash = ($SkillsRoot -replace '\\', '/').TrimEnd('/')
+$skillsJsonObj = [ordered]@{
+    entries = @(
+        [ordered]@{
+            path         = $skillsRootSlash
+            include_only = @($coreSkills)
+        }
+    )
 }
+Write-JsonNoBom -Path $skillsJsonPath -Object $skillsJsonObj
 
-$coreStats = Reconcile-JunctionDirectory -DirPath $globalSkillsPath -DesiredSkills $coreSkills -RootSkillsPath $SkillsRoot
+# 2. Limpiar junctions legacy gestionadas en ~/.gemini/config/skills (preservando entradas ajenas como twg*)
+$removedCoreJunctions = Remove-ManagedJunctions -DirPath $globalSkillsPath -ManagedRoot $SkillsRoot
 
-# 3. Materializar los plugins
+# 3. Materializar los plugins con copias reales sincronizadas
 $pluginSummaries = @()
 foreach ($p in $plugins) {
     $pDir = Join-Path $pluginsRootPath $p.name
@@ -430,12 +485,12 @@ foreach ($p in $plugins) {
     }
     Write-JsonNoBom -Path (Join-Path $pDir "plugin.json") -Object $pluginManifest
 
-    $stats = Reconcile-JunctionDirectory -DirPath $pSkillsDir -DesiredSkills @($p.skills) -RootSkillsPath $SkillsRoot
-    $pluginSummaries += "$($p.name) (creados=$($stats.Created), ok=$($stats.Kept), removidos=$($stats.Removed))"
+    $stats = Reconcile-CopiedSkillsDirectory -DirPath $pSkillsDir -DesiredSkills @($p.skills) -RootSkillsPath $SkillsRoot
+    $pluginSummaries += "$($p.name) (sincronizados=$($stats.Synced), sin_cambios=$($stats.Kept), removidos=$($stats.Removed))"
 }
 
 Write-Host "=== SINCRONIZACION COMPLETADA ===" -ForegroundColor Green
-Write-Host "Core global ($globalSkillsPath): creados=$($coreStats.Created), ok=$($coreStats.Kept), removidos=$($coreStats.Removed)"
+Write-Host "Core global (skills.json -> $skillsRootSlash): $($coreSkills.Count) include_only, junctions legacy removidas=$removedCoreJunctions"
 foreach ($ps in $pluginSummaries) {
     Write-Host "Plugin $ps"
 }
