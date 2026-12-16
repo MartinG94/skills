@@ -168,7 +168,7 @@ flowchart TD
 
 ## 📚 Catálogo de Skills
 
-El repositorio cuenta actualmente con **54 skills especializadas**, distribuidas en las siguientes áreas de competencia:
+El repositorio cuenta actualmente con **53 skills especializadas**, distribuidas en las siguientes áreas de competencia:
 
 Las skills migradas muestran en la etiqueta su `name` invocable en hyphen-case.
 Algunos paquetes y enlaces conservan nombres o carpetas históricas en camelCase para
@@ -312,7 +312,6 @@ no romper compatibilidad; ante cualquier diferencia, prevalece el frontmatter.
 | :--- | :--- | :--- | :--- |
 | [**ponytail**](ponytail/SKILL.md) | Filosofía del *"Lazy Senior Developer"* (`DietrichGebert/ponytail`): el mejor código es el que nunca escribiste. | Preferencia por Net LOC negativo, prioridad de APIs nativas del runtime sobre dependencias externas, erradicación de wrappers de un solo uso (YAGNI), control de radio de impacto y modos `implement`, `review`, `audit`. | Implementación minimalista o informe `/ponytail-review` / `/ponytail-audit` con presupuesto de complejidad. |
 | [**addyOsmaniSkills**](addyOsmaniSkills/SKILL.md) | Estándares de ingeniería de software de grado productivo basados en `addyosmani/agent-skills`. | Modos `interview-me` (desambiguación interactiva), `spec-driven` (`SPEC.md` con contratos y máquinas de estados), `incremental` (tajadas verticales pequeñas) y `web-performance` (Core Web Vitals: LCP < 2.5s, INP < 200ms, CLS < 0.1). | Documento `SPEC.md`, entregas incrementales verificadas y auditorías Core Web Vitals. |
-| [**graphify**](graphify/SKILL.md) | Extracción de grafos de conocimiento persistentes a partir de código, documentación, papers, imágenes o videos (`Graphify-Labs/graphify`). | Detección de comunidades (Leiden), identificación de *god nodes*, análisis AST + semántico y consultas sobre `graphify-out/`. | `GRAPH_REPORT.md`, `graph.json` y visualización `graph.html`. |
 | [**understandAnything**](understandAnything/SKILL.md) | Comprensión profunda de repositorios, trazabilidad arquitectónica extremo a extremo y onboarding acelerado (`Egonex-AI/Understand-Anything`). | Modos `map` (mapa de dominios, capas y entrypoints), `explain` (traza de ejecución con citas `archivo:línea`) y `onboard` (guía de lectura e invariantes), integrado con `codebase-memory` MCP y `graphify`. | `CODEBASE_MAP.md`, `FLOW_TRACE.md` y `ONBOARDING.md`. |
 | [**archify**](archify/SKILL.md) | Generación de documentación arquitectónica interactiva en HTML autónomo sin dependencias externas (`tt-a1i/archify`). | Explorador visual de arquitectura zero-dependency standalone HTML con filtros por capa, búsqueda en vivo, inspector de nodos, matrices de dependencias y diagramas Mermaid/SVG embebidos. | `architecture.html` interactivo autocontenido y `ARCHITECTURE_SUMMARY.md`. |
 | [**backlog**](backlog/SKILL.md) | Product Owner técnico XP (`nschurmann/hola-ai`): transforma una idea general en un backlog corto de historias de usuario verticales de una sola línea (*Vertical Slices*). | Descubrimiento mínimo (2–4 preguntas con sugerencia simple por defecto), 4–8 historias verticales sin conjunciones `"y"`, prohibición de historias horizontales o código anticipado y checkpoint obligatorio. | `backlog.md` con historias verticales de una línea aprobadas. |
