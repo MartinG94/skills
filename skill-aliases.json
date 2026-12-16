@@ -317,6 +317,10 @@
             "canonical_name": "impeccable",
             "skill_file": "impeccable/SKILL.md"
         },
+        "graphify": {
+            "canonical_name": "graphify",
+            "skill_file": "graphify/SKILL.md"
+        },
         "caveman": {
             "canonical_name": "caveman",
             "skill_file": "caveman/SKILL.md"
