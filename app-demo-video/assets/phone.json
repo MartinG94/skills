@@ -1,0 +1,35 @@
+{
+  "slug": "movil",
+  "title": "Mi aplicación",
+  "subtitle": "Recorrido en Android",
+  "layout": "phone",
+  "icon": "phone",
+  "accent": "#83f1ce",
+  "colors": ["#081925", "#14706b", "#1f3e67"],
+  "fps": 60,
+  "capture": {
+    "type": "images"
+  },
+  "shots": [
+    {
+      "id": "inicio",
+      "seconds": 5,
+      "label": "Vista inicial",
+      "detail": [0.055, 0.17, 0.89, 0.23],
+      "pointer": [[4.85, 0.51, 0.56, "click"]]
+    },
+    {
+      "id": "detalle",
+      "seconds": 3.5,
+      "label": "Detalle",
+      "detail": [0.05, 0.23, 0.9, 0.33],
+      "pointer": [[3.39, 0.5, 0.91, "click"]]
+    },
+    {
+      "id": "resultado",
+      "seconds": 4.5,
+      "label": "Resumen",
+      "detail": [0.05, 0.15, 0.9, 0.44]
+    }
+  ]
+}

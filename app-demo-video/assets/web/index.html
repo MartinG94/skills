@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>Forma · Estudio 3D</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font-family: system-ui, sans-serif;
+        background: #f3f5f7;
+        color: #142536;
+      }
+      header {
+        height: 11vh;
+        padding: 0 5vw;
+        display: flex;
+        align-items: center;
+        gap: 3vw;
+        background: white;
+        font-size: 1.45vw;
+      }
+      header strong {
+        font-size: 2.35vw;
+        letter-spacing: -0.09vw;
+      }
+      header span {
+        color: #677789;
+        border-left: 1px solid #cfdae2;
+        padding-left: 3vw;
+      }
+      main {
+        height: 89vh;
+        display: grid;
+        grid-template-columns: 61% auto;
+      }
+      figure {
+        margin: 0;
+        position: relative;
+        background: radial-gradient(ellipse at 50% 68%, #dae1e5, #eff2f5 67%);
+      }
+      figure::before {
+        content: '';
+        position: absolute;
+        background: #192f4366;
+        left: 25%;
+        width: 50%;
+        height: 5%;
+        bottom: 11%;
+        border-radius: 50%;
+        filter: blur(2.1vw);
+      }
+      canvas {
+        position: absolute;
+        inset: 0;
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+      section {
+        margin: 6vh 4vw 6vh 0;
+        background: white;
+        border-radius: 1.6vw;
+        padding: 4vw;
+        box-shadow: 0 1.1vw 3vw #293e4812;
+      }
+      small {
+        color: #547277;
+        font-size: 1.05vw;
+        letter-spacing: 0.18em;
+        font-weight: 650;
+      }
+      h1 {
+        margin: 1.5vh 0 2vh;
+        font-size: 2.93vw;
+        letter-spacing: -0.12vw;
+      }
+      p {
+        margin: 0;
+        font-size: 1.45vw;
+        color: #4a6074;
+      }
+      nav {
+        display: flex;
+        gap: 1.4vw;
+        margin: 3vh 0 5vh;
+      }
+      button {
+        width: 4.5vw;
+        height: 4.5vw;
+        padding: 0;
+        border: 0.32vw solid white;
+        border-radius: 50%;
+        background: var(--swatch);
+        box-shadow: inset 0 -0.4vw 0.6vw #0001;
+      }
+      button[aria-pressed='true'] {
+        outline: 0.2vw solid #162d3e;
+      }
+      dl {
+        font-size: 1.25vw;
+        margin: 0;
+      }
+      dl div {
+        display: flex;
+        justify-content: space-between;
+        border-top: 1px solid #dce6ed;
+        padding: 2.15vh 0;
+      }
+      dt {
+        color: #607384;
+      }
+      dd {
+        margin: 0;
+        font-weight: 600;
+      }
+    </style>
+  </head>
+  <body>
+    <header><strong>Forma</strong><span>Estudio 3D</span></header>
+    <main>
+      <figure aria-label="Lámpara de mesa de aros helicoidales"></figure>
+      <section>
+        <small>ILUMINACIÓN</small>
+        <h1>Lámpara Hélice</h1>
+        <p>Acabado · <b id="material">Jade</b></p>
+        <nav aria-label="Acabados">
+          <button aria-label="Jade" style="--swatch: #128e89" aria-pressed="true"></button>
+          <button aria-label="Índigo" style="--swatch: #5658bf"></button>
+          <button aria-label="Cobre" style="--swatch: #c46941" id="cobre"></button>
+        </nav>
+        <dl>
+          <div>
+            <dt>Altura</dt>
+            <dd>32 cm</dd>
+          </div>
+          <div>
+            <dt>Diámetro</dt>
+            <dd>24 cm</dd>
+          </div>
+          <div>
+            <dt>Fuente de luz</dt>
+            <dd>LED cálida</dd>
+          </div>
+        </dl>
+      </section>
+    </main>
+    <script type="module">
+      import * as THREE from '/vendor/three.module.js';
+      const host = document.querySelector('figure');
+      const renderer = new THREE.WebGLRenderer({
+        alpha: true,
+        antialias: true,
+        preserveDrawingBuffer: true
+      });
+      renderer.setPixelRatio(devicePixelRatio);
+      renderer.setSize(host.clientWidth, host.clientHeight, false);
+      host.append(renderer.domElement);
+      const scene = new THREE.Scene();
+      const camera = new THREE.PerspectiveCamera(37, host.clientWidth / host.clientHeight, 0.1, 30);
+      camera.position.set(0, 2.1, 7.1);
+      camera.lookAt(0, 0, 0);
+      scene.add(new THREE.HemisphereLight(0xffffff, 0x8096ad, 1.55));
+      for (const [x, y, z, power] of [
+        [-4, 6, 3, 2.7],
+        [5, 2, -3, 3.5],
+        [2, 1, 4, 0.45]
+      ]) {
+        const light = new THREE.DirectionalLight(0xffffff, power);
+        light.position.set(x, y, z);
+        scene.add(light);
+      }
+      const lamp = new THREE.Group();
+      scene.add(lamp);
+      const finish = new THREE.MeshStandardMaterial({ color: 0x128e89, roughness: 0.3, metalness: 0.36 });
+      function part(geometry, material, y) {
+        const mesh = new THREE.Mesh(geometry, material);
+        mesh.position.y = y;
+        lamp.add(mesh);
+        return mesh;
+      }
+      const foot = new THREE.MeshStandardMaterial({ color: 0x223244, roughness: 0.36 });
+      part(new THREE.CylinderGeometry(0.91, 0.95, 0.16, 96), foot, -1.54);
+      part(new THREE.CylinderGeometry(0.72, 0.75, 0.08, 96), finish, -1.42);
+      part(new THREE.CylinderGeometry(0.1, 0.12, 0.64, 32), foot, -1.09);
+      const bulb = part(
+        new THREE.SphereGeometry(0.69, 48, 32),
+        new THREE.MeshBasicMaterial({ color: 0xffe3a6 }),
+        0.3
+      );
+      bulb.scale.y = 1.59;
+      const glow = new THREE.PointLight(0xffc178, 3, 3.6);
+      glow.position.set(0, 0.2, 0);
+      scene.add(glow);
+      for (let i = 0; i < 17; i++) {
+        const r = 0.83 + 0.45 * Math.sin((Math.PI * i) / 16);
+        const ring = part(new THREE.TorusGeometry(r, 0.075, 12, 96), finish, -0.89 + i * 0.145);
+        ring.rotation.order = 'YXZ';
+        ring.rotation.x = Math.PI / 2 + 0.17;
+        ring.rotation.y = i * 0.22;
+        ring.scale.x = 1.12;
+      }
+      function draw(time) {
+        lamp.rotation.y = time * 0.63;
+        renderer.render(scene, camera);
+      }
+      let phase = 0;
+      for (const button of document.querySelectorAll('button')) {
+        button.onclick = () => {
+          for (const el of document.querySelectorAll('button'))
+            el.setAttribute('aria-pressed', String(button === el));
+          document.querySelector('#material').textContent = button.getAttribute('aria-label');
+          finish.color.set(button.style.getPropertyValue('--swatch'));
+          draw(phase);
+        };
+      }
+      window.renderDemoFrame = ({ id, time }) => {
+        phase = id === 'vista' ? time : 4.5 + time;
+        draw(phase);
+      };
+      draw(0);
+      document.body.dataset.ready = '';
+    </script>
+  </body>
+</html>

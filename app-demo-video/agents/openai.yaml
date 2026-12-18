@@ -1,0 +1,4 @@
+interface:
+  display_name: "Demos de aplicaciones"
+  short_description: "Crea videos fluidos de apps web, Android y Three.js"
+  default_prompt: "Usá $app-demo-video para crear una demo de mi aplicación con datos ficticios, una portada y una vista previa liviana."
