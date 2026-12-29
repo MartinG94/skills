@@ -78,6 +78,33 @@ test('los testimonios se agrupan por edición sin fusionar personas ni interpret
   assert.equal(result.findings[0].status, 'resolved');
 });
 
+test('las aclaraciones conservan participante, revisión y hallazgo aun sin entrevista asociada', () => {
+  const data = sample();
+  data.participants = [{ id: 'P-8888888888888888', roles: [] }];
+  data.interviews = [];
+  data.sessions = [];
+  data.pending.questions = [];
+  const reply = { id: 'FU-aaaaaaaaaaaaaaaa', participantId: data.participants[0].id, revision: 2,
+    question: '¿Cuándo se cuenta?', answer: 'Cada mañana.', answeredAt: data.exportedAt };
+  data.findings[0].evidence = [];
+  data.findings[0].followUps = [reply];
+  const model = inspect(data);
+  const { ref, participant } = model.findings[0].followUps[0];
+  assert.equal(model.summary.followUps, 1);
+  assert.equal(ref, 'HAL-001/FU-aaaaaaaaaaaaaaaa/r2');
+  assert.equal(participant, reply.participantId);
+  const report = [data.project.id, participant, ref].join(' ');
+  assert.equal(checkReport(model, report).followUps, 1);
+  for (const invalid of [report.replace('/r2', '/r1'), report.replace('HAL-001', 'HAL-002'),
+    report.replace(ref, ''), report.replace('FU-a', 'FU-b')]) {
+    assert.throws(() => checkReport(model, invalid));
+  }
+  data.findings[0].followUps.push(reply);
+  assert.throws(() => inspect(data), /Aclaración/);
+  data.findings[0].followUps = [{ ...reply, participantId: 'P-9999999999999999' }];
+  assert.throws(() => inspect(data), /Aclaración/);
+});
+
 test('acepta una selección sin testimonios y con una tarea independiente', () => {
   const data = sample();
   data.pending = { questions: [], findingCodes: [], tasks: [{ id: 'T-7777777777777777', title: 'Consultar' }] };

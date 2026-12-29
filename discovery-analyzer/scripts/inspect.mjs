@@ -125,6 +125,7 @@ export function inspect(data) {
   const open = new Set();
   const findings = [];
   const history = new Map();
+  const followUpIds = new Set();
   for (const f of notes.values()) {
     requireThat(positive(f.revision) && ['open', 'validation', 'resolved'].includes(f.status) &&
       ['discrepancy', 'ambiguity', 'missing', 'improvement', 'rule', 'risk', 'need'].includes(f.kind) &&
@@ -156,9 +157,19 @@ export function inspect(data) {
       citations.add(id);
       return { ref: id, original, currentRef: latest };
     });
+    const followUps = rows(f.followUps === undefined ? [] : f.followUps, 'followUps').map(reply => {
+      requireThat(alias(reply?.id, 'FU') && !followUpIds.has(reply.id) &&
+        people.has(reply.participantId) && positive(reply.revision) &&
+        string(reply.question) && reply.question.trim() && string(reply.answer) && reply.answer.trim() &&
+        string(reply.answeredAt) && Number.isFinite(Date.parse(reply.answeredAt)),
+      'Aclaración inválida o repetida en ' + f.code);
+      followUpIds.add(reply.id);
+      return { ref: `${f.code}/${reply.id}/r${reply.revision}`, participant: reply.participantId,
+        question: reply.question, answer: reply.answer, answeredAt: reply.answeredAt };
+    });
     findings.push({ code: f.code, revision: f.revision, kind: f.kind, priority: f.priority,
       status: f.status, process: f.process, title: f.title, observation: f.observation, question: f.question,
-      resolution: f.resolution, evidence: sources });
+      resolution: f.resolution, evidence: sources, followUps });
   }
   checkPending(rows(data.pending.questions, 'pending.questions').map(q => pendingKey(q?.sessionId, q || {})),
     pendingQuestions, 'questions');
@@ -167,7 +178,7 @@ export function inspect(data) {
   const summary = { project: project.id, exportedAt: data.exportedAt, participants: people.size,
     editions: editions.size, sessions: sessions.size, delivered, inProgress: sessions.size - delivered,
     fields: evidence.length, answers: counts, findings: findings.length, open: open.size,
-    historicalCitations: history.size, tasks: tasks.size };
+    historicalCitations: history.size, followUps: followUpIds.size, tasks: tasks.size };
   return { summary, context: { project, interviews, roster }, evidence, findings, pending: data.pending, citations };
 }
 
@@ -180,7 +191,13 @@ export function checkReport(model, report) {
   for (const key of refs) requireThat(model.citations.has(key), 'Cita de respuesta inexistente en el archivo.');
   const known = new Set(model.findings.map(f => f.code));
   for (const code of codes) requireThat(known.has(code), 'Código HAL inexistente en el archivo.');
+  const replies = model.findings.flatMap(f => f.followUps);
+  const allowed = new Set(replies.map(row => row.ref));
+  const cited = new Set(report.match(/\b(?:HAL-\d+\/)?FU-[\w-]+(?:\/[\w/-]*)?/gi) || []);
+  for (const key of cited) requireThat(allowed.has(key), 'Cita de aclaración inválida o ajena al hallazgo.');
+  requireThat(!allowed.size || cited.size, 'Faltan citas de aclaraciones.');
   const identifiers = new Set([
+    ...replies.map(row => row.participant),
     ...model.context.roster.flatMap(s => [s.session, s.participant]),
     ...model.context.interviews.flatMap(e => [e.id, e.questionnaireId]),
     ...model.pending.tasks.map(t => t.id)
@@ -188,7 +205,7 @@ export function checkReport(model, report) {
   for (const id of report.match(/\b[SPTEQ]-[\da-f]{16}\b/gi) || []) {
     requireThat(identifiers.has(id), 'Alias desconocido en el informe.');
   }
-  return { project: model.summary.project, references: refs.size, findings: codes.size };
+  return { project: model.summary.project, references: refs.size, findings: codes.size, followUps: cited.size };
 }
 
 function main([file, view = 'summary', ...args]) {
