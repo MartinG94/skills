@@ -61,6 +61,14 @@
             "canonical_name": "diagram-studio",
             "skill_file": "diagramStudio/SKILL.md"
         },
+        "discovery-analyzer": {
+            "canonical_name": "discovery-analyzer",
+            "skill_file": "discovery-analyzer/SKILL.md"
+        },
+        "discoveryAnalyzer": {
+            "canonical_name": "discovery-analyzer",
+            "skill_file": "discovery-analyzer/SKILL.md"
+        },
         "epcFlowGen": {
             "canonical_name": "epc-flow-gen",
             "skill_file": "epcFlowGen/SKILL.md"

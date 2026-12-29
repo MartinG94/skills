@@ -1,0 +1,4 @@
+interface:
+  display_name: "discoveryAnalyzer"
+  short_description: "Analizá relevamientos de DigitalCV con evidencia trazable"
+  default_prompt: "Usá $discovery-analyzer para analizar el JSON de DigitalCV de este proyecto, contrastar las respuestas con los hallazgos y documentar en docs/ los acuerdos, las dudas y sus fuentes."

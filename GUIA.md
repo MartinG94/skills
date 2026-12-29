@@ -93,6 +93,7 @@ transversal guiado por la consigna, no una notación de interfaz. La carpeta her
 
 | Skill | Usar cuando | Entrada principal | Producto |
 |---|---|---|---|
+| [`discovery-analyzer`](discovery-analyzer/SKILL.md) | el proyecto recibe entrevistas y hallazgos de DigitalCV | exportación consolidada `digitalcv.discovery` v1 | síntesis del dominio y alcance, acuerdos, preguntas y próximos pasos con referencias verificables |
 | [`system-classifier`](systemClassifier/SKILL.md) | se pide clasificar el sistema, encuadrar alcance/viabilidad o planificar PUD | información organizacional y restricciones | diagnóstico o estudio solicitado, con supuestos y pendientes |
 | [`requirements-extractor`](requirementsExtractor/SKILL.md) | hay entrevistas, minutas o narrativa sin estructurar, o se pide un backlog de historias | fuentes de stakeholders | registro/ERS trazable o historias con conversación y confirmación |
 | [`bpmn-extractor`](bpmnExtractor/SKILL.md) | se necesita modelar un proceso de negocio, validar concordancia SIPOC ↔ BPD (`sipoc-sync`) o comparar impacto operacional AS-IS vs TO-BE (`diff-as-is-to-be`) | narrativa, matriz SIPOC o modelos de proceso | ficha y especificación BPD trazable, matriz SIPOC-sync, reporte comparativo diff y JSON BPMN-IR exportable a Mermaid/Draw.io |
