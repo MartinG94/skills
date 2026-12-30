@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Lector local de DigitalCV. Comprueba procedencia y estados, nunca interpreta respuestas.
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 function requireThat(value, message) {
@@ -65,6 +66,46 @@ function validAnswer(value) {
     (value.status !== 'answer' || value.text.trim()) && (value.choice === undefined || string(value.choice));
 }
 
+const office = 'application/vnd.openxmlformats-officedocument.';
+const extensions = new Map([
+  ['application/pdf', ['pdf']], ['image/jpeg', ['jpg', 'jpeg']], ['image/png', ['png']],
+  ['image/webp', ['webp']], [office + 'wordprocessingml.document', ['docx']],
+  [office + 'spreadsheetml.sheet', ['xlsx']]
+]);
+
+function fileMetadata(id, file) {
+  const suffixes = extensions.get(file?.type);
+  requireThat(suffixes && positive(file.size) && string(file.sha256) && /^[a-f0-9]{64}$/.test(file.sha256),
+    'Metadatos de archivo inválidos en ' + id);
+  // path describe una entrada del ZIP. Nunca usarlo para abrir un archivo local.
+  requireThat(file.path === undefined || suffixes.some(ext => file.path === `documentos/${id}.${ext}`),
+    'Ruta de archivo inválida en ' + id);
+  return { type: file.type, size: file.size, sha256: file.sha256, path: file.path };
+}
+
+function readDocuments(items, sessions, current, notes) {
+  const documents = index(items, 'documents', 'id', id => alias(id, 'DOC'));
+  const selectedEditions = new Set([...sessions.values()].map(session => session.interviewId));
+  return [...documents.values()].map(doc => {
+    const { id, kind, revision, title, category, description, source, date,
+      interviewId, sessionId, round, field, findingCode } = doc;
+    requireThat(['project', 'attachment'].includes(kind) && positive(revision) &&
+      [title, category, description, source, date].every(string) && title.trim() &&
+      (!date || (/^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(Date.parse(date)) &&
+        new Date(date).toISOString().slice(0, 10) === date)), 'Datos de documento inválidos en ' + id);
+    const session = sessions.get(sessionId);
+    const answer = current.get(sessionId)?.get(field);
+    requireThat((interviewId === undefined || selectedEditions.has(interviewId)) &&
+      (sessionId === undefined ? round === undefined : session && session.interviewId === interviewId && session.round === round) &&
+      (field === undefined || answer) && (findingCode === undefined || notes.has(findingCode)) &&
+      (kind !== 'attachment' || (answer && doc.file)), 'Procedencia de documento inconsistente en ' + id);
+    return { ref: `${id}/r${revision}`, id, kind, revision, title, category, description, source, date,
+      interviewId, sessionId, round, field, findingCode,
+      ...(answer && { answerRef: ref(sessionId, round, answer), sessionStatus: session.status }),
+      ...(doc.file !== undefined && { file: fileMetadata(id, doc.file) }) };
+  });
+}
+
 export function inspect(data) {
   requireThat(data?.format === 'digitalcv.discovery' && data.schemaVersion === 1,
     'Se requiere la exportación consolidada digitalcv.discovery v1 del resumen del proyecto.');
@@ -79,7 +120,6 @@ export function inspect(data) {
   for (const task of tasks.values()) {
     requireThat(string(task.title) && task.title.trim(), 'Falta el título de una tarea en pending.tasks.');
   }
-  requireThat(sessions.size || notes.size || tasks.size, 'La selección está vacía.');
   const byEdition = new Map();
   const evidence = [];
   const interviews = [];
@@ -174,12 +214,16 @@ export function inspect(data) {
   checkPending(rows(data.pending.questions, 'pending.questions').map(q => pendingKey(q?.sessionId, q || {})),
     pendingQuestions, 'questions');
   checkPending(rows(data.pending.findingCodes, 'pending.findingCodes'), open, 'findingCodes');
+  const documents = readDocuments(data.documents === undefined ? [] : data.documents, sessions, current, notes);
+  requireThat(sessions.size || notes.size || tasks.size || documents.length, 'La selección está vacía.');
   const delivered = roster.filter(s => s.status === 'delivered').length;
   const summary = { project: project.id, exportedAt: data.exportedAt, participants: people.size,
     editions: editions.size, sessions: sessions.size, delivered, inProgress: sessions.size - delivered,
     fields: evidence.length, answers: counts, findings: findings.length, open: open.size,
-    historicalCitations: history.size, followUps: followUpIds.size, tasks: tasks.size };
-  return { summary, context: { project, interviews, roster }, evidence, findings, pending: data.pending, citations };
+    historicalCitations: history.size, followUps: followUpIds.size, tasks: tasks.size,
+    documents: documents.length, withFileMetadata: documents.filter(doc => doc.file).length,
+    withArchivePath: documents.filter(doc => doc.file?.path).length };
+  return { summary, context: { project, interviews, roster }, evidence, findings, documents, pending: data.pending, citations };
 }
 
 export function checkReport(model, report) {
@@ -196,6 +240,10 @@ export function checkReport(model, report) {
   const cited = new Set(report.match(/\b(?:HAL-\d+\/)?FU-[\w-]+(?:\/[\w/-]*)?/gi) || []);
   for (const key of cited) requireThat(allowed.has(key), 'Cita de aclaración inválida o ajena al hallazgo.');
   requireThat(!allowed.size || cited.size, 'Faltan citas de aclaraciones.');
+  const documentRefs = new Set(model.documents.map(doc => doc.ref));
+  const citedDocs = new Set(report.match(/\bDOC-[\w-]+(?:\/[\w/-]*)?/gi) || []);
+  for (const key of citedDocs) requireThat(documentRefs.has(key), 'Cita de documento desconocida o sin su revisión exacta.');
+  requireThat(!documentRefs.size || citedDocs.size, 'Faltan citas de documentos.');
   const identifiers = new Set([
     ...replies.map(row => row.participant),
     ...model.context.roster.flatMap(s => [s.session, s.participant]),
@@ -205,15 +253,33 @@ export function checkReport(model, report) {
   for (const id of report.match(/\b[SPTEQ]-[\da-f]{16}\b/gi) || []) {
     requireThat(identifiers.has(id), 'Alias desconocido en el informe.');
   }
-  return { project: model.summary.project, references: refs.size, findings: codes.size, followUps: cited.size };
+  return { project: model.summary.project, references: refs.size, findings: codes.size,
+    followUps: cited.size, documents: citedDocs.size };
+}
+
+function selectedDocument(model, key) {
+  const doc = model.documents.find(item => item.id === key || item.ref === key);
+  requireThat(doc, 'El documento o la revisión no está en la selección.');
+  return doc;
+}
+
+function verifyFile(doc, path) {
+  requireThat(doc.file, 'El documento solo tiene una referencia, sin metadatos de archivo.');
+  const stat = statSync(path);
+  requireThat(stat.isFile() && stat.size === doc.file.size, 'El tamaño del archivo no coincide con el registro.');
+  const digest = createHash('sha256').update(readFileSync(path)).digest('hex');
+  requireThat(digest === doc.file.sha256, 'El contenido del archivo no coincide con el registro.');
+  return { ref: doc.ref, verified: true };
 }
 
 function main([file, view = 'summary', ...args]) {
-  requireThat(file, 'Uso: node inspect.mjs archivo.json [summary|context|evidence|findings|pending|check informe.md]');
+  requireThat(file, 'Uso: node inspect.mjs archivo.json [summary|context|evidence|findings|documents|pending|verify-file DOC-id original|check informe.md]');
   const model = inspect(JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, '')));
   if (view === 'check' && args.length === 1) return checkReport(model, readFileSync(args[0], 'utf8'));
   if (['summary', 'context', 'pending'].includes(view) && !args.length) return model[view];
-  requireThat(['evidence', 'findings'].includes(view) && args.length <= 1, 'Vista o argumentos inválidos.');
+  if (view === 'verify-file' && args.length === 2) return verifyFile(selectedDocument(model, args[0]), args[1]);
+  requireThat(['evidence', 'findings', 'documents'].includes(view) && args.length <= 1, 'Vista o argumentos inválidos.');
+  if (view === 'documents' && args[0]?.startsWith('DOC-')) return [selectedDocument(model, args[0])];
   const start = Number(args[0] ?? 0);
   if (view === 'evidence' && fieldId(args[0])) {
     const matches = model.evidence.filter(e => e.field === args[0]);

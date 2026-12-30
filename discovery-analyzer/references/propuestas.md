@@ -1,19 +1,20 @@
 # Decidir qué merece seguimiento
 
-Agrupá primero las respuestas por evento y condición. Usá evidencia que cuestione tu lectura, además de la que la respalda. Un acuerdo registrado es distinto de una inferencia del análisis.
+Agrupá documentos y respuestas por evento y condición. Usá evidencia que cuestione tu lectura, además de la que la respalda. Un acuerdo registrado es distinto de una inferencia del análisis.
 
 | Situación | Criterio |
 | --- | --- |
 | Expresiones equivalentes | Unificá el concepto y citá las variantes. |
 | Condiciones diferentes | Explicá cuándo ocurre cada variante. Si son compatibles, conservá ambas. |
 | Condición desconocida | Pedí el dato que permitiría distinguir los casos. |
+| Un registro parece apartarse del procedimiento | Contrastá fechas, alcance y posibles excepciones. Si solo hay descripciones, proponé revisar los originales antes de afirmar incumplimiento. |
 | Versiones incompatibles sobre el mismo evento | Documentá el desacuerdo y qué registro o actor podría aclararlo. |
 | Hallazgo existente | Vinculá evidencias que lo amplían, sin volver a numerarlo. Solo `resolved` indica cierre. |
 | Fuente fuera de alcance | Indicá brevemente el límite correspondiente y apartala del razonamiento principal. |
 
 ## Ficha propuesta
 
-Solo cuando aporte algo nuevo, registrá una propuesta local con clave `PROP-…`. Evitá asignarle un código HAL del sistema. Usá Markdown salvo que se pida una salida estructurada. En JSON, esta es la forma de una propuesta ficticia.
+Solo cuando aporte algo nuevo, registrá una propuesta local con clave `PROP-…`. Evitá asignarle un código HAL del sistema. Usá las referencias exactas de las fuentes en `evidence`. Pueden ser exclusivamente documentales. Usá Markdown salvo que se pida una salida estructurada. En JSON, esta es la forma de una propuesta ficticia.
 
 ```json
 {
